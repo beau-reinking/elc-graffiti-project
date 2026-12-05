@@ -23,3 +23,17 @@ test('support notice separates supported desktop browsers from Chromium variants
 });
 
 test('release actor validation accepts canonical DIDs and rejects website handles',()=>{for(const actor of ['did:plc:aaaaaaaaaaaaaaaaaaaaaaaa','did:web:venue.example','did:web:venue.example:account'])assert.equal(isActorDID(actor),true);for(const actor of ['https://venue.example','venue.graffiti.actor','did:local:test','did:plc:short',null])assert.equal(isActorDID(actor),false);});
+
+test('preview revalidates HTML and serves real worker JavaScript with no HTML fallback',async()=>{
+ const dir=await mkdtemp(path.join(os.tmpdir(),'thistake-worker-preview-'));
+ await mkdir(path.join(dir,'assets'));await writeFile(path.join(dir,'index.html'),'<h1>Preview</h1>');
+ await writeFile(path.join(dir,'assets/probe.js'),'self.postMessage({ready:true});');
+ const server=createStaticServer(dir);await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const base=`http://127.0.0.1:${server.address().port}`;
+ try{
+  const page=await fetch(base);assert.equal(page.headers.get('cache-control'),'no-cache');
+  const worker=await fetch(base+'/assets/probe.js');assert.equal(worker.status,200);assert.match(worker.headers.get('content-type'),/javascript/);assert.match(await worker.text(),/postMessage/);
+  const missing=await fetch(base+'/assets/old-probe.js');assert.equal(missing.status,404);assert.doesNotMatch(missing.headers.get('content-type'),/html/);
+ }finally{await new Promise(resolve=>server.close(resolve));}
+ await assert.rejects(fetch(base+'/assets/probe.js'));
+});

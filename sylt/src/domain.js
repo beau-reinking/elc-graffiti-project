@@ -39,6 +39,9 @@ export function validRecord(o){
  if(['practice','shared','public'].includes(v.type))return str('media')&&str('title')&&str('mediaType')&&/^(audio|video)\//.test(v.mediaType)&&Number.isFinite(v.duration)&&(!v.caption||str('caption'))&&(v.type!=='shared'||(Array.isArray(v.audience)&&v.audience.every(a=>typeof a==='string')));
  if(['request','unfriend'].includes(v.type))return str('target');
  if(['accept','decline'].includes(v.type))return str('request');
+ if(v.type==='practice-session')return str('sessionId')&&str('operationId')&&str('title')&&Number.isFinite(v.duration)&&v.duration>0&&v.duration<=3600.01;
+ if(v.type==='practice-clip')return str('sessionId')&&str('source')&&str('media')&&Number.isFinite(v.duration)&&v.duration>0&&v.duration<=60.01;
+ if(v.type==='session-removal')return str('sessionId')&&str('operationId');
  if(v.type==='like')return str('post');
  if(v.type==='comment')return str('post')&&str('text')&&v.text.length<=1000;
  if(v.type==='settings')return ['blocked','hidden'].every(k=>v[k]===undefined||(Array.isArray(v[k])&&v[k].every(a=>typeof a==='string')));

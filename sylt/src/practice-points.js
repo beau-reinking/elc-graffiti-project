@@ -6,11 +6,17 @@ export function canLike(post, actor) {
 }
 
 export function practicePoints(objects, owner, blocked = []) {
+  const removed = new Set(objects.filter(row => row.actor === owner && row.value.type === 'session-removal')
+    .map(row => row.value.sessionId));
   const sessions = new Map();
+  const sessionURLs = new Map();
   const shares = new Map();
   for (const row of objects) {
     if (row.actor !== owner) continue;
-    if (row.value.type === 'practice') sessions.set(row.url, row);
+    if (row.value.type === 'practice' || (row.value.type === 'practice-session' && !removed.has(row.value.sessionId))) {
+      sessions.set(row.url, row);
+      if (row.value.sessionId) sessionURLs.set(row.value.sessionId, row.url);
+    }
     if (row.value.type === 'shared') shares.set(row.url, row);
   }
 
@@ -19,7 +25,7 @@ export function practicePoints(objects, owner, blocked = []) {
     if (row.value.type !== 'like' || blocked.includes(row.actor)) continue;
     const share = shares.get(row.value.post);
     if (!canLike(share, row.actor) || row.value.createdAt < share.value.createdAt) continue;
-    const source = share.value.source;
+    const source = sessionURLs.get(share.value.sessionId) || share.value.source;
     if (!sessions.has(source)) continue;
     if (!likesBySource.has(source)) likesBySource.set(source, new Set());
     likesBySource.get(source).add(row.actor);
@@ -29,7 +35,7 @@ export function practicePoints(objects, owner, blocked = []) {
   const ordered = [...sessions.values()].sort((a, b) =>
     a.value.createdAt - b.value.createdAt || a.url.localeCompare(b.url));
   for (const row of ordered) {
-    const key = row.value.operationId ? `operation:${row.value.operationId}` : row.url;
+    const key = row.value.sessionId ? 'session:' + row.value.sessionId : row.value.operationId ? `operation:${row.value.operationId}` : row.url;
     if (!unique.has(key)) unique.set(key, { row, urls: [], likers: new Set() });
     const session = unique.get(key);
     session.urls.push(row.url);

@@ -44,3 +44,23 @@ test('private recording, friend snapshot, public copy and deletion enforce acces
  await assert.rejects(()=>api.get(publicPost.url,{}));await assert.rejects(()=>api.getMedia(publicMedia,{}));
  assert.equal((await alice.get(entry.url)).url,entry.url);
 });
+
+test('archive session summaries and clip lineage stay owner-only', async () => {
+ const folder=await mkdtemp(path.join(os.tmpdir(),'thistake-archive-access-'));
+ const api=new GraffitiLocal({pouchDBOptions:{name:path.join(folder,'records')}});
+ const alice=new GraffitiRepository({actor:'did:example:alice'},api);
+ const bob=new GraffitiRepository({actor:'did:example:bob'},api);
+ const session=await alice.post('practice-session',{
+  sessionId:'test-session',operationId:'session:test-session',title:'Long private session',duration:3600,audioActivitySeconds:3000,
+ });
+ const clip=await alice.post('practice-clip',{
+  sessionId:'test-session',source:session.url,media:'private:clip',duration:60,start:1500,end:1560,
+ });
+ const marker=await alice.post('session-removal',{sessionId:'test-session',operationId:'remove-session:test-session'});
+ for(const object of [session,clip,marker]){
+  assert.deepEqual(object.allowed,['did:example:alice']);
+  await assert.rejects(()=>bob.get(object.url));
+  await assert.rejects(()=>api.get(object.url,{}));
+ }
+ assert.equal((await alice.list()).filter(object=>object.value.sessionId==='test-session').length,3);
+});

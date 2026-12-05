@@ -14,6 +14,9 @@
     "build:staging": "node scripts/build-web.mjs staging",
     "build:preview": "node scripts/build-web.mjs preview",
     "preview": "node scripts/preview.mjs",
+    "preview:thistake": "node scripts/preview.mjs --thistake",
+    "preview:archive-qa": "node scripts/preview.mjs --thistake --qa",
+    "preview:ux": "node scripts/preview.mjs --thistake --qa --ux",
     "test": "node scripts/test.mjs",
     "release:check": "node scripts/release-check.mjs",
     "verify:host": "node scripts/verify-host.mjs"

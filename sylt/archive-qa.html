@@ -1,0 +1,17 @@
+<!doctype html><html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ThisTake archive preview checks</title>
+<h1>Local archive checks</h1>
+<p>Synthetic audio and a dedicated local test actor. No Graffiti login or real media required. Keep this tab open.</p>
+<button id="run">Run archive integration checks</button><button id="cancel">Cancel</button>
+<pre id="results" role="status">Ready</pre><audio id="player" controls></audio>
+<hr><h2>Visible recording workflow</h2>
+<p>Exercises the real app controls with a generated tone, actual AudioWorklet capture, local storage and encoder. No microphone or Graffiti upload.</p>
+<button id="run-recorder">Run visible recording workflow checks</button><button id="cancel-recorder">Cancel recording checks</button>
+<div id="recorder-results" role="status">Ready</div>
+<iframe id="recorder-app" title="ThisTake recording workflow under test" style="width:100%;height:650px;border:1px solid #aaa" allow="autoplay; microphone"></iframe>
+<h2>Recorder failure checks</h2><p>Local-only fault injection. No physical microphone or Graffiti writes.</p>
+<button id="run-recorder-faults">Run recorder failure checks</button><div id="recorder-fault-results" role="status">Ready</div>
+<script type="module" src="/src/archive/qa.js"></script>
+<script type="module" src="/src/archive/recorder-ui-qa.js"></script>
+</html>

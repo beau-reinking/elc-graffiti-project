@@ -11,8 +11,11 @@ export default defineConfig(({ mode }) => ({
     },
   },
   build: {
+    assetsInlineLimit(filePath) { if (filePath.endsWith('.worklet.js')) return false; },
     rollupOptions: {
-      input: mode === 'standalone' ? 'index.html' : { main: 'index.html', design: 'design.html' },
+      input: process.env.GT_ARCHIVE_QA === '1'
+        ? { main: 'index.html', archiveQA: 'archive-qa.html', uxQA: 'ux-qa.html' }
+        : mode === 'standalone' ? 'index.html' : { main: 'index.html', design: 'design.html' },
       output: {
         manualChunks(id) {
           if (id.includes('node_modules/lucide')) return 'icons';

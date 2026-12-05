@@ -39,3 +39,20 @@
 .points-total strong { font-size: 1.4rem; }
 .like-button[aria-pressed="true"] .icon { fill: currentColor; }
 .practice-saved-actions { justify-content: center; }
+
+.local-archive { margin-bottom: 2rem; }
+.archive-row { padding: 1rem 0; border-bottom: 1px solid #dedfd4; }
+.archive-row p { margin: .4rem 0; font-size: .85rem; color: #626958; }
+.archive-row .actions { flex-wrap: wrap; gap: .5rem; }
+.archive-reminder { padding: 1rem; margin-bottom: 1rem; background: #e5ead9; border-radius: .75rem; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.archive-times { display: flex; gap: 1rem; flex-wrap: wrap; }
+.archive-times label { flex: 1; min-width: 9rem; }
+.archive-timer { font-size: 2.5rem; font-variant-numeric: tabular-nums; }
+#archive-wave, #archive-player, #archive-clip-preview audio, #archive-progress { width: 100%; }
+#archive-progress { height: 1rem; margin: 1rem 0; accent-color: #607043; }
+#backup-exports .outline { margin: .4rem; }
+#archive-error[hidden] { display: none; }
+
+#archive-share:disabled{cursor:not-allowed}#clip-preparation{margin:12px 0;padding:14px;border:1px solid var(--line);border-radius:10px;background:#f0f2e8}#clip-preparation-progress{display:block;width:100%;margin:10px 0}#clip-share-status{font-size:13px;color:var(--muted);margin:10px 0}
+
+.automatic-folder{border:1px solid var(--line);border-radius:12px;padding:14px;margin:14px 0;background:#f0f2e8}.automatic-folder p{font-size:13px}.automatic-folder .actions{flex-wrap:wrap;gap:8px}
