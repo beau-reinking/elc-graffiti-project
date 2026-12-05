@@ -153,3 +153,34 @@ test('boolean provider flags recover profiles and friendships through real SDK v
     assert.equal(rows.find(o => o.value.type === 'request').allowed.length, 2);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test('legacy private envelopes recover accepted friends without bypassing recipient attestations', async () => {
+  const { APP, friendsFrom } = await import('../src/domain.js');
+  const { GraffitiDecentralized } = createRequire(import.meta.url)('@graffiti-garden/implementation-decentralized');
+  const core = installInboxCursorCompatibility(new GraffitiDecentralized()).graffiti;
+  const alice = 'did:example:alice', bob = 'did:example:bob', mallory = 'did:example:mallory';
+  const make = (actor, type, value, createdAt) => core.objectEncoding.encode({ value: { app: APP, version: 1, type, createdAt, ...value }, channels: [APP], allowed: [alice, bob] }, actor, 0);
+  const request = await make(alice, 'request', { target: bob }, 1);
+  const acceptance = await make(bob, 'accept', { request: request.object.url }, 2);
+  const fixtures = [request, acceptance];
+  core.dids.resolve = async () => ({ service: [{ id: '#graffitiStorageBucket', type: 'GraffitiStorageBucket', serviceEndpoint: 'https://storage.test' }] });
+  core.storageBuckets.get = async (_endpoint, key) => fixtures[Number(key)].objectBytes;
+  core.inboxes.label = async () => {};
+  const envelope = (index, ticketIndex) => ({ id: 'message-' + index, l: 0, m: {
+    o: fixtures[index].object, t: fixtures[index].tags,
+    m: encode({ k: String(index), r: 0, a: fixtures[index].allowedTickets[ticketIndex], i: ticketIndex }),
+  } });
+  const received = await Promise.all(fixtures.map((_f, i) => core.processOneLabeledMessage('https://inbox.test', envelope(i, 0), undefined, alice)));
+  assert.deepEqual(friendsFrom(received.map(r => r.object), alice), [bob]);
+  assert.ok(received.every(r => r.object.allowed.length === 1 && r.object.allowed[0] === alice));
+  assert.equal(acceptance.object.allowed.length, 2); // No mutation of cached provider data.
+  const originalError = console.error;
+  console.error = () => {}; // Expected SDK validation failures below.
+  try {
+    assert.equal(await core.processOneLabeledMessage('https://inbox.test', envelope(1, 1), undefined, alice), undefined);
+    assert.equal(await core.processOneLabeledMessage('https://inbox.test', envelope(1, 0), undefined, mallory), undefined);
+    const forged = envelope(1, 0);
+    forged.m = { ...forged.m, o: { ...forged.m.o, value: { ...forged.m.o.value, request: 'forged' } } };
+    assert.equal(await core.processOneLabeledMessage('https://inbox.test', forged, undefined, alice), undefined);
+  } finally { console.error = originalError; }
+});

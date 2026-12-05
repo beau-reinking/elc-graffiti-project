@@ -8,11 +8,31 @@ const patched = new WeakSet();
  * Keep the SDK's authentication, timeout, cache, and error handling intact.
  */
 export function installInboxCursorCompatibility(client) {
-  const inboxes = (client.graffiti || client).inboxes;
+  const core = client.graffiti || client;
+  const inboxes = core.inboxes;
   if (!inboxes || typeof inboxes.fetchMessageBatch !== 'function') {
     throw new Error('The Graffiti inbox adapter is incompatible with this client version.');
   }
   if (patched.has(inboxes)) return client;
+  if (typeof core.processOneLabeledMessage === 'function') {
+    const processMessage = core.processOneLabeledMessage.bind(core);
+    core.processOneLabeledMessage = (endpoint, result, token, recipient) => {
+      let metadata;
+      try { metadata = decode(result.m.m); } catch { /* SDK rejects invalid metadata. */ }
+      const object = result.m?.o;
+      // Older providers expose the full audience alongside one recipient's
+      // ticket. The current SDK expects that envelope masked to the recipient.
+      // It still validates the ticket against the signed storage attestation
+      // at its original index; neither membership nor a provider flag grants access.
+      if (result.l === 0 && metadata?.a instanceof Uint8Array &&
+          !Object.hasOwn(metadata, 's') && Number.isInteger(metadata.i) &&
+          Array.isArray(object?.allowed) && object.allowed.length > 1 &&
+          typeof recipient === 'string' && object.allowed.includes(recipient)) {
+        result = { ...result, m: { ...result.m, o: { ...object, allowed: [recipient] } } };
+      }
+      return processMessage(endpoint, result, token, recipient);
+    };
+  }
   const fetchBatch = inboxes.fetchMessageBatch.bind(inboxes);
   inboxes.fetchMessageBatch = async (endpoint, type, body, token, cursor, signal) => {
     const requestBody = cursor ? new Uint8Array(encode({ cursor }))
