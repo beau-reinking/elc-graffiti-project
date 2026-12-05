@@ -79,3 +79,32 @@ test('the production SDK consumes multiple inbox pages using cursor bodies', asy
     assert.ok(requests.every(request => request.authorization === 'Bearer test-token'));
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test('production SDK reads current p and legacy l messages across nonempty pages', async () => {
+  const require = createRequire(import.meta.url);
+  const { GraffitiDecentralized } = require('@graffiti-garden/implementation-decentralized');
+  const client = installInboxCursorCompatibility(new GraffitiDecentralized());
+  const originalFetch = globalThis.fetch;
+  let requests = 0;
+  const object = { value: { name: 'Restored profile' }, channels: ['test'], actor: 'https://actor.example/alice', url: 'https://object.example/profile' };
+  globalThis.fetch = async () => {
+    const first = requests++ === 0;
+    return new Response(encode({ results: [{ id: first ? 'current' : 'legacy', m: { t: [], o: object, m: new Uint8Array() }, ...(first ? { p: 2 } : { l: 1 }) }], hasMore: first, cursor: first ? 'next' : 'end' }), { headers: { 'Content-Type': 'application/cbor' } });
+  };
+  try {
+    const received = [];
+    for await (const message of client.graffiti.inboxes.query('https://nonempty-test.example/inbox', [], {})) received.push(message);
+    assert.equal(requests, 2);
+    assert.deepEqual(received.map(m => m.l), [2, 1]);
+    assert.ok(received.every(m => m.m.o.value.name === 'Restored profile'));
+    assert.ok(received.every(m => !Object.hasOwn(m, 'p')));
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('inbox adapter preserves malformed values for strict SDK rejection', async () => {
+  const original = { results: [{ id: 'bad', p: 'invalid' }, { id: 'ambiguous', l: 1, p: 2 }], hasMore: false, cursor: 'end' };
+  const client = installInboxCursorCompatibility({ inboxes: { async fetchMessageBatch() { return { response: new Response(encode(original)), waitTil: 123 }; } } });
+  const batch = await client.inboxes.fetchMessageBatch('https://example.test', 'query');
+  assert.deepEqual(decode(new Uint8Array(await batch.response.arrayBuffer())), original);
+  assert.equal(batch.waitTil, 123);
+});
