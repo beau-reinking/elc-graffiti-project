@@ -95,7 +95,7 @@ test('production SDK reads current p and legacy l messages across nonempty pages
     const received = [];
     for await (const message of client.graffiti.inboxes.query('https://nonempty-test.example/inbox', [], {})) received.push(message);
     assert.equal(requests, 2);
-    assert.deepEqual(received.map(m => m.l), [2, 1]);
+    assert.deepEqual(received.map(m => m.l), [0, 1]);
     assert.ok(received.every(m => m.m.o.value.name === 'Restored profile'));
     assert.ok(received.every(m => !Object.hasOwn(m, 'p')));
   } finally { globalThis.fetch = originalFetch; }
@@ -107,4 +107,49 @@ test('inbox adapter preserves malformed values for strict SDK rejection', async 
   const batch = await client.inboxes.fetchMessageBatch('https://example.test', 'query');
   assert.deepEqual(decode(new Uint8Array(await batch.response.arrayBuffer())), original);
   assert.equal(batch.waitTil, 123);
+});
+
+test('boolean provider flags recover profiles and friendships through real SDK validation', async () => {
+  const { GraffitiRepository } = await import('../src/repository.js');
+  const { APP, friendsFrom } = await import('../src/domain.js');
+  const require = createRequire(import.meta.url);
+  const { GraffitiDecentralized } = require('@graffiti-garden/implementation-decentralized');
+  const client = installInboxCursorCompatibility(new GraffitiDecentralized());
+  const core = client.graffiti;
+  const alice = 'did:example:alice', bob = 'did:example:bob';
+  const make = (actor, type, value, allowed) => core.objectEncoding.encode({
+    value: { app: APP, version: 1, type, createdAt: type === 'accept' ? 2 : 1, ...value }, channels: [APP], ...(allowed ? { allowed } : {}),
+  }, actor, 0);
+  const profile = await make(alice, 'profile', { name: 'Alice' });
+  const request = await make(alice, 'request', { target: bob }, [alice, bob]);
+  const accept = await make(bob, 'accept', { request: request.object.url }, [alice, bob]);
+  const fixtures = [profile, request, accept];
+  core.dids.resolve = async () => ({ service: [{ id: '#graffitiStorageBucket', type: 'GraffitiStorageBucket', serviceEndpoint: 'https://storage.test' }] });
+  core.storageBuckets.get = async (_endpoint, key) => fixtures[Number(key)].objectBytes;
+  core.inboxes.label = async () => {}; // No network writes during validation.
+  const validate = core.objectEncoding.validate.bind(core.objectEncoding);
+  let validated = 0;
+  core.objectEncoding.validate = async (...args) => { validated++; return validate(...args); };
+  const originalFetch = globalThis.fetch;
+  let page = 0;
+  globalThis.fetch = async (_url, options) => {
+    const first = page++ === 0;
+    if (!first) assert.deepEqual(decode(options.body), { cursor: 'friend-page' });
+    const indices = first ? [0, 1] : [2];
+    return new Response(encode({ results: indices.map(i => ({ id: 'message-' + i, p: i % 2 === 0, m: {
+      o: fixtures[i].object, t: fixtures[i].tags,
+      m: encode({ k: String(i), r: 0, ...(fixtures[i].allowedTickets ? { s: fixtures[i].allowedTickets, n: [] } : {}) }),
+    } })), hasMore: first, cursor: first ? 'friend-page' : 'end' }));
+  };
+  try {
+    const api = { async *discover() {
+      for await (const result of core.querySingleEndpoint('https://boolean-test.example/inbox', { tags: [], objectSchema: {} }, undefined, alice)) yield { object: result.object, tombstone: result.tombstone };
+    } };
+    const rows = await new GraffitiRepository({ actor: alice }, api).list();
+    assert.equal(validated, 3);
+    assert.equal(rows.find(o => o.value.type === 'profile').value.name, 'Alice');
+    assert.deepEqual(friendsFrom(rows, alice), [bob]);
+    assert.deepEqual(friendsFrom(rows, bob), [alice]);
+    assert.equal(rows.find(o => o.value.type === 'request').allowed.length, 2);
+  } finally { globalThis.fetch = originalFetch; }
 });

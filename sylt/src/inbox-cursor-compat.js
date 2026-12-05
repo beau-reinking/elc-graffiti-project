@@ -22,14 +22,15 @@ export function installInboxCursorCompatibility(client) {
     const bytes = await batch.response.arrayBuffer();
     const page = decode(new Uint8Array(bytes));
     let changed = false;
-    // Current inboxes call the numeric ordering field `p`; 0.4.0 calls it `l`.
-    // Only translate that exact shape. Leave malformed/ambiguous records for
-    // the SDK's strict validation, including its object and access checks.
+    // Providers also return a boolean `p`, which is not a numeric SDK label.
+    // Treat provider `p` values as unvalidated (l=0), so the SDK checks the
+    // stored object and access attestations rather than trusting that flag.
+    // Leave malformed/ambiguous records for strict SDK rejection.
     if (Array.isArray(page?.results)) page.results = page.results.map(message => {
-      if (!message || Object.hasOwn(message, 'l') || !Number.isFinite(message.p)) return message;
+      if (!message || Object.hasOwn(message, 'l') || !(typeof message.p === 'boolean' || Number.isFinite(message.p))) return message;
       const { p, ...rest } = message;
       changed = true;
-      return { ...rest, l: p };
+      return { ...rest, l: 0 };
     });
     const headers = new Headers(batch.response.headers);
     headers.delete('Content-Length');
